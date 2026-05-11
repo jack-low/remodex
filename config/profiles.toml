@@ -1,0 +1,5 @@
+[[profiles]]
+name = "bridge-windows"
+description = "Windows prerequisites for the Remodex Node.js bridge"
+groups = ["bridge-runtime"]
+preflight = "preflight.sh"

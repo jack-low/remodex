@@ -24,13 +24,13 @@ Control [Codex](https://openai.com/index/codex/) from your iPhone. Remodex is a 
 - Access controls with On-Request or Full access
 - Photo attachments from camera or library
 - One-time QR bootstrap with trusted Mac reconnects
-- macOS-only background bridge service via `launchd`
+- Background bridge service via macOS `launchd` or Windows Task Scheduler
 - Live streaming on your phone while Codex runs on your Mac
 - Shared thread history with Codex on your Mac
 
 The repo stays local-first and self-host friendly: the iOS app source does not embed a public hosted endpoint, and the transport layer remains inspectable for anyone who wants to run their own setup.
 
-Today, the background daemon / trusted auto-reconnect flow is implemented for macOS. Self-hosted relay setups still work on other OSes, but they currently use the foreground bridge flow instead of the macOS `launchd` service path.
+Today, the background daemon / trusted auto-reconnect flow is implemented for macOS and Windows. Self-hosted relay setups still work on other OSes, but they currently use the foreground bridge flow instead of an OS service path.
 
 If you want the public-repo distribution model explained clearly, read [SELF_HOSTING_MODEL.md](SELF_HOSTING_MODEL.md).
 
@@ -95,7 +95,7 @@ This repo contains the local bridge, the iOS app target, and their tests:
 - **[Codex CLI](https://github.com/openai/codex)** installed and in your PATH
 - **[Codex desktop app](https://openai.com/index/codex/)** (optional — for viewing threads on your Mac)
 - **A signed Remodex iOS build** installed on your iPhone or iPad before scanning the pairing QR
-- **macOS** (for desktop refresh features — the core bridge works on any OS)
+- **macOS or Windows** (for built-in background bridge service management; the core bridge works on any OS)
 - **Xcode 16+** (only if building the iOS app from source)
 
 ## Install the Bridge
@@ -133,7 +133,7 @@ After that first scan:
 - the app tries trusted reconnect automatically on later launches
 - the QR remains available as a recovery path if trust changes or the relay cannot resolve the live session
 
-For now, the daemon-backed trusted reconnect path is macOS-only. If you self-host on Linux or Windows, pairing still works, but the bridge runs in the foreground unless you set up your own OS-specific service wrapper.
+For now, the daemon-backed trusted reconnect path is built in on macOS and Windows. If you self-host on Linux, pairing still works, but the bridge runs in the foreground unless you set up your own OS-specific service wrapper.
 
 ## Run Locally
 
@@ -189,7 +189,7 @@ A common private setup looks like this:
 4. Pair once with QR
 5. Let the iPhone reconnect to the same trusted Mac over that relay later
 
-If that relay is fronting a Mac bridge, the macOS daemon can keep the bridge alive for hands-free reconnects. If you self-host against a non-macOS bridge, the same relay path still works, but automatic background service management is not built in yet.
+If that relay is fronting a Mac or Windows bridge, the OS service can keep the bridge alive for hands-free reconnects. If you self-host against a Linux bridge, the same relay path still works, but automatic background service management is not built in yet.
 
 Reverse-proxy subpaths work too, so a hosted relay behind Traefik can live under the same domain as other APIs:
 
@@ -213,14 +213,14 @@ If you point `REMODEX_RELAY` at your own self-hosted relay, managed push stays o
 
 Starts Remodex.
 
-On macOS, `remodex up` is the friendly entrypoint for the background bridge service:
+On macOS and Windows, `remodex up` is the friendly entrypoint for the background bridge service:
 
-- Writes the daemon config used by the `launchd` service
+- Writes the daemon config used by the OS service
 - Starts or restarts the background bridge service
 - Waits for a pairing payload and prints a QR for first-time trust or recovery
 - Keeps the bridge alive even if you close the terminal later
 
-On non-macOS platforms, `remodex up` runs the bridge in the foreground.
+On Linux and other non-service platforms, `remodex up` runs the bridge in the foreground.
 
 In both cases the bridge:
 
@@ -232,24 +232,24 @@ In both cases the bridge:
 
 ### `remodex start`
 
-macOS only. Starts the background bridge service without waiting for or printing a QR in the current terminal.
+macOS and Windows only. Starts the background bridge service without waiting for or printing a QR in the current terminal.
 If the service is already loaded, this path refreshes it in place.
 
 ### `remodex restart`
 
-macOS only. Explicitly restarts the background bridge service without waiting for or printing a QR in the current terminal.
+macOS and Windows only. Explicitly restarts the background bridge service without waiting for or printing a QR in the current terminal.
 
 ### `remodex stop`
 
-macOS only. Stops the background bridge service and clears its transient runtime status.
+macOS and Windows only. Stops the background bridge service and clears its transient runtime status.
 
 ### `remodex status`
 
-macOS only. Prints the current `launchd` / bridge status, including whether the service is loaded and whether a recent pairing payload exists.
+macOS and Windows only. Prints the current OS service / bridge status, including whether the service is loaded and whether a recent pairing payload exists.
 
 ### `remodex run-service`
 
-macOS only. Internal service entrypoint used by `launchd`. You normally do not run this manually.
+macOS and Windows only. Internal service entrypoint used by `launchd` or Windows Task Scheduler. You normally do not run this manually.
 
 ### `remodex --version`
 
@@ -333,7 +333,7 @@ On the relay/VPS side, keep push disabled until you actually want it. The HTTP p
 - Remodex is local-first: Codex, git operations, and workspace actions run on your Mac, while the iPhone acts as a paired remote control.
 - On iPhone, the most reliable self-host setup is a Tailscale-reachable relay. Plain LAN pairing over `ws://` on the same Wi-Fi can fail on some iOS devices because local-network routing from the app is not always reliable.
 - The pairing QR carries the connection URL, the session ID, and the bridge identity key used to bootstrap end-to-end encryption. After a successful first scan, the iPhone stores a trusted Mac record in Keychain and the bridge persists its trusted phone identity locally on the Mac.
-- On macOS, the bridge can keep running as a lightweight `launchd` service, so the phone can resolve the Mac's current live relay session and reconnect without scanning a new QR every time.
+- On macOS, the bridge can keep running as a lightweight `launchd` service. On Windows, it can keep running as a Task Scheduler task. This lets the phone resolve the host's current live relay session and reconnect without scanning a new QR every time.
 - The QR is still the recovery path when trust changes, the bridge identity rotates, or the relay cannot resolve the current live session.
 - The bridge state lives canonically in `~/.remodex/device-state.json` with local-only permissions. On macOS the bridge also mirrors that state to Keychain as best-effort backup/migration data, and recent builds auto-repair unreadable local state on startup instead of requiring manual cleanup.
 - The CLI no longer prints the connection URL in plain text below the QR.
@@ -442,10 +442,10 @@ I'm not actively accepting contributions yet. See [CONTRIBUTING.md](CONTRIBUTING
 Not for Remodex itself. You need Codex CLI set up and working independently.
 
 **Does this work on Linux/Windows?**
-The core bridge client (Codex forwarding + git) works on any OS. Desktop refresh (AppleScript) is macOS-only, and the built-in daemon / trusted auto-reconnect service path is currently macOS-only too.
+The core bridge client (Codex forwarding + git) works on any OS. Windows has built-in background bridge service management through Task Scheduler. Desktop refresh through AppleScript is macOS-only.
 
 **What happens if I close the terminal?**
-On macOS, the bridge can keep running in the background through `launchd`, so closing the terminal does not stop the trusted reconnect path. On other OSes, the foreground bridge stops when the terminal stops.
+On macOS, the bridge can keep running in the background through `launchd`. On Windows, it can keep running through Task Scheduler. On other OSes, the foreground bridge stops when the terminal stops.
 
 **How do I force a fresh QR pairing?**
 Run `remodex reset-pairing`, then start the bridge again with `remodex up`. You should only need this when you intentionally want to replace the paired iPhone or wipe the remembered pairing.

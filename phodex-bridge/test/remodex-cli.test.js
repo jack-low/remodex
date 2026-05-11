@@ -61,6 +61,88 @@ test("remodex restart reuses the macOS service start flow", async () => {
   ]);
 });
 
+test("remodex restart reuses the Windows service start flow", async () => {
+  const calls = [];
+  const messages = [];
+
+  await main({
+    argv: ["node", "remodex", "restart"],
+    platform: "win32",
+    consoleImpl: {
+      log(message) {
+        messages.push(message);
+      },
+      error(message) {
+        messages.push(message);
+      },
+    },
+    exitImpl(code) {
+      throw new Error(`unexpected exit ${code}`);
+    },
+    deps: {
+      readBridgeConfig() {
+        calls.push("read-config");
+      },
+      async startWindowsBridgeService(options) {
+        calls.push(["start-service", options]);
+        return {
+          taskName: "RemodexBridge",
+          commandPath: "C:\\Users\\dev\\.remodex\\remodex-bridge-service.cmd",
+          pairingSession: { relay: "ws://127.0.0.1:9000/relay" },
+        };
+      },
+    },
+  });
+
+  assert.deepEqual(calls, [
+    "read-config",
+    ["start-service", { waitForPairing: false }],
+  ]);
+  assert.deepEqual(messages, [
+    "[remodex] Windows bridge service restarted.",
+  ]);
+});
+
+test("remodex up starts the Windows service and prints the pairing QR", async () => {
+  const calls = [];
+  const messages = [];
+
+  await main({
+    argv: ["node", "remodex", "up"],
+    platform: "win32",
+    consoleImpl: {
+      log(message) {
+        messages.push(message);
+      },
+      error(message) {
+        messages.push(message);
+      },
+    },
+    exitImpl(code) {
+      throw new Error(`unexpected exit ${code}`);
+    },
+    deps: {
+      async startWindowsBridgeService(options) {
+        calls.push(["start-service", options]);
+        return {
+          pairingSession: { pairingPayload: { sessionId: "session-win" } },
+        };
+      },
+      printWindowsBridgePairingQr(options) {
+        calls.push(["print-qr", options]);
+      },
+    },
+  });
+
+  assert.deepEqual(messages, [
+    "[remodex] Starting Windows bridge service and pairing QR...",
+  ]);
+  assert.deepEqual(calls, [
+    ["start-service", { waitForPairing: true }],
+    ["print-qr", { pairingSession: { pairingPayload: { sessionId: "session-win" } } }],
+  ]);
+});
+
 test("remodex up shows a startup indicator while waiting for the pairing QR", async () => {
   const calls = [];
   const messages = [];

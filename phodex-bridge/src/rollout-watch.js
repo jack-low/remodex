@@ -494,12 +494,39 @@ function collectRecentRolloutFiles(
       candidates.push({
         filePath: fullPath,
         mtimeMs: stat.mtimeMs,
+        rolloutTimestampMs: parseRolloutTimestampMs(entry.name),
       });
     }
   }
 
-  candidates.sort((lhs, rhs) => rhs.mtimeMs - lhs.mtimeMs);
+  candidates.sort(compareRolloutCandidates);
   return candidates.slice(0, candidateLimit);
+}
+
+function compareRolloutCandidates(lhs, rhs) {
+  const mtimeDelta = rhs.mtimeMs - lhs.mtimeMs;
+  if (mtimeDelta !== 0) {
+    return mtimeDelta;
+  }
+
+  const rolloutTimeDelta = rhs.rolloutTimestampMs - lhs.rolloutTimestampMs;
+  if (rolloutTimeDelta !== 0) {
+    return rolloutTimeDelta;
+  }
+
+  return rhs.filePath.localeCompare(lhs.filePath);
+}
+
+function parseRolloutTimestampMs(fileName) {
+  const match = typeof fileName === "string"
+    ? fileName.match(/^rollout-(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})-/)
+    : null;
+  if (!match) {
+    return 0;
+  }
+
+  const parsed = Date.parse(`${match[1]}T${match[2]}:${match[3]}:${match[4]}Z`);
+  return Number.isFinite(parsed) ? parsed : 0;
 }
 
 function rolloutFileContainsTurnId(

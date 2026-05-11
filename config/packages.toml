@@ -1,0 +1,7 @@
+[[groups]]
+name = "bridge-runtime"
+description = "Windows prerequisites for the Remodex Node.js bridge"
+packages = [
+  { name = "nodejs", windows_winget = "OpenJS.NodeJS.LTS" },
+  { name = "git", windows_winget = "Git.Git" },
+]
